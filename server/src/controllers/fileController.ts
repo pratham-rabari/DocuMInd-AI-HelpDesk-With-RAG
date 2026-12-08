@@ -7,63 +7,37 @@ import {
 } from "../rag_pipeline/vectorDB/chroma.js";
 import { getEmbeddingForQuery } from "../rag_pipeline/embadding/gemini.js";
 import { generateAnswer } from "../rag_pipeline/llmApiCall/gemini.js";
+import pool from "../db.js";
 
 interface FileUploadRequest extends Request {
   file?: Express.Multer.File;
 }
 
-export const addFilesToChroma = async (
-  req: FileUploadRequest,
-  res: Response,
-) => {
+export const addFilesToChroma = async (req: FileUploadRequest, res: Response,) => {
   try {
-    if (req.file) {
-      const filePath = req.file.path;
-      const loadedDocument = await loadPdf(filePath);
-      const chunks = await TextSplitter(loadedDocument);
-      console.log("startred");
-      await addChunksToChroma(chunks);
-      console.log("db added");
+    if (!req.file) {
+      return res.status(400).json({ message: "No File uploaded" });
     }
 
-    if (req.body.query) {
-      const query = req.body.query;
-      const queryEmbedding = await getEmbeddingForQuery(query);
-      console.log("gg");
-      const results = await vectorStore.similaritySearchVectorWithScore(
-        queryEmbedding,
-        3,
-      );
-      const context = results
-        .map(([doc], index) => {
-          return `Index_${index + 1}:\nContent: ${doc.pageContent}`;
-        })
-        .join("\n\n");
-      const generatedAnswer = await generateAnswer(query, context);
-      console.log(generatedAnswer);
-      const uniqueCitationIds = new Set(generatedAnswer.citationIds);
+    const filePath = req.file.path;
+    const fileName =
+      typeof req.body.fileName === "string" && req.body.fileName.trim()
+        ? req.body.fileName.trim()
+        : req.file.originalname;
 
-      const citedChunks = results.flatMap(([doc], index) => {
-        const chunkId = `Index_${index + 1}`;
-        return uniqueCitationIds.has(chunkId)
-          ? [{
-            chunkId,
-            content: doc.pageContent,
-            metadata: doc.metadata,
-          }]
-          : [];
-      });
+    await pool.query(
+      `insert into documents(documentName,documentSize) values ($1, $2)`
+    , [fileName, (req.file.size / (1024)).toFixed(2)]);
 
-      const response = {
-        answer: generatedAnswer.answer,
-        citationIds: Array.from(uniqueCitationIds),
-        citations: citedChunks,
-      };
+    const loadedDocument = await loadPdf(filePath);
+    const chunks = await TextSplitter(loadedDocument, fileName);
 
-      return res.status(200).json({ response });
-    }
-    // return res.status(200).json({response: "File processed and added to Chroma Successfully"});
+    await addChunksToChroma(chunks);
+
+
+    return res.status(200).json({ response: "File processed and added to Chroma Successfully" });
   } catch (error) {
+    console.log("error",error);
     return res
       .status(500)
       .json({ message: "Error occurred while processing file" });

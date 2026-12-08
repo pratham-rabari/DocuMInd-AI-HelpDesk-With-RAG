@@ -4,7 +4,7 @@ import { Document } from "@langchain/core/documents";
 import { getEmbedding, geminiEmbeddings } from "../embadding/gemini.js";
 
 export const vectorStore = new Chroma(geminiEmbeddings, {
-  collectionName: "rag_test_project3",
+  collectionName: "rag_collection01",
   clientParams: {
     host: process.env.CHROMA_HOST ?? "127.0.0.1",
     port: Number(process.env.CHROMA_PORT ?? 8000),

@@ -1,6 +1,6 @@
 import {X} from 'lucide-react'
 
-import type { Citation } from "../services/sendQueryAndFile";
+import type { Citation } from "../services/sendQuery";
 
 type RightPanelProps = {
   citation: Citation | null;

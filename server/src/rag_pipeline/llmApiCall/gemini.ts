@@ -50,18 +50,10 @@ export const generateAnswer = async (
 You are a customer support assistant. Answer using only the provided context.
 
 Return a JSON object with:
-- "answer": your answer, or "I don't know based on the provided context." if unsupported.do not append citation id in answer.
+- "answer": your answer, or "I am unable to generate response from provided context." if unsupported.
 - "citationIds": the IDs of context chunks that support the answer.
 
--.
 
-// Citation instructions for "answer":
-// - Add the supporting chunk ID inline at the end of each sentence or line it supports, formatted as [chunk-id].
-// - When different sentences or lines use different chunks, cite each one separately at the end of the relevant sentence or line.
-// - If a statement combines information from multiple chunks and cannot be split clearly, put all supporting chunk IDs together at its end, for example [chunk-id-1] [chunk-id-2].
-// - Include in "citationIds" every exact chunk ID cited in the answer, and no unsupported IDs. Do not return an "add-citation-id" field.
-
-// Use only the exact chunk IDs provided. Do not invent IDs. Return an empty citationIds array if the context does not support an answer.
 
 Context:
 ${normalizedContext}

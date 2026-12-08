@@ -1,23 +1,92 @@
-import {useRef, useState} from 'react'
-import {FileText, HardDrive, MessageSquare, Plus, Search} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { FileText, HardDrive, MessageSquare, Plus, Search, Trash2, X } from 'lucide-react'
 
+import { sendFile, getDocuments } from '../../../services/sendFile'
 import './Dashboard.css'
 
 const tabs = [
-  {id: 'knowledge-base', label: 'Knowledge Base'},
-  {id: 'token-analytics', label: 'Token Analytics'},
+  { id: 'knowledge-base', label: 'Knowledge Base' },
+  { id: 'token-analytics', label: 'Token Analytics' },
 ]
 
-const stats = [
-  {label: 'Total Documents', value: '128', icon: FileText},
-  {label: 'Total Size', value: '2.4 GB', icon: HardDrive},
-  {label: 'Total Conversations', value: '1,248', icon: MessageSquare},
-  {label: 'Unanswered Questions', value: '24', icon: Search},
-]
+
 
 function Dashboard() {
   const [activeTab, setActiveTab] = useState('knowledge-base')
+  const [isUploadOpen, setIsUploadOpen] = useState(false)
+  const [selectedFile, setSelectedFile] = useState(null)
+  const [fileName, setFileName] = useState('')
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadMessage, setUploadMessage] = useState(null)
+  const [documents, setDocuments] = useState([])
+  const [isDocumentsLoading, setIsDocumentsLoading] = useState(true)
+  const [documentsError, setDocumentsError] = useState(null)
+  const [totalSize, setTotalSize] = useState(0);
   const tabButtonRefs = useRef([])
+
+  const stats = [
+    { label: 'Total Documents', value: isDocumentsLoading ? 'Loading...' : documents.length, icon: FileText },
+    { label: 'Total Size', value: isDocumentsLoading ? 'Loading...' : `${totalSize.toFixed(2)} KB`, icon: HardDrive },
+    { label: 'Total Conversations', value: isDocumentsLoading ? 'Loading...' : '1,248', icon: MessageSquare },
+    { label: 'Unanswered Questions', value: isDocumentsLoading ? 'Loading...' : '24', icon: Search },
+  ]
+
+  const loadDocuments = useCallback(async () => {
+    setIsDocumentsLoading(true)
+    setDocumentsError(null)
+
+    try {
+      const response = await getDocuments()
+      if (!response.ok) throw new Error('Failed to fetch documents')
+
+      const result = await response.json()
+      if (!Array.isArray(result)) throw new Error('Invalid documents response')
+
+      setDocuments(result)
+
+      setTotalSize(
+        result.reduce((total, doc) => total + Number(doc.documentsize || 0), 0)
+      )
+    } catch {
+      setDocumentsError('Unable to load uploaded documents.')
+    } finally {
+      setIsDocumentsLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadDocuments()
+  }, [loadDocuments])
+
+  async function handleUpload(event) {
+    event.preventDefault()
+
+    if (!selectedFile || isUploading) return
+
+    setIsUploading(true)
+
+    try {
+      const response = await sendFile(selectedFile, fileName)
+
+      setUploadMessage({
+        type: response.status === 200 ? 'success' : 'error',
+        text:
+          response.status === 200
+            ? 'Document uploaded successfully.'
+            : 'Something went wrong while uploading the document.',
+      })
+      if (response.status === 200) await loadDocuments()
+      setIsUploadOpen(false)
+    } catch {
+      setUploadMessage({
+        type: 'error',
+        text: 'Something went wrong while uploading the document.',
+      })
+      setIsUploadOpen(false)
+    } finally {
+      setIsUploading(false)
+    }
+  }
 
   function handleTabKeyDown(event, currentIndex) {
     let nextIndex
@@ -41,6 +110,16 @@ function Dashboard() {
 
   return (
     <div className="dashboard">
+      {uploadMessage && (
+        <div
+          aria-live="polite"
+          className={`dashboard__alert dashboard__alert--${uploadMessage.type}`}
+          role={uploadMessage.type === 'error' ? 'alert' : 'status'}
+        >
+          {uploadMessage.text}
+        </div>
+      )}
+
       <header className="dashboard__header">
         <div>
           <p className="dashboard__eyebrow">OVERVIEW</p>
@@ -49,11 +128,76 @@ function Dashboard() {
             Manage your documents and keep your support knowledge up to date.
           </p>
         </div>
-        <button className="dashboard__add-button" type="button">
+        <button
+          className="dashboard__add-button"
+          onClick={() => {
+            setUploadMessage(null)
+            setIsUploadOpen(true)
+          }}
+          type="button"
+        >
           <Plus aria-hidden="true" size={18} />
           <span>Add Document</span>
         </button>
       </header>
+
+      {isUploadOpen && (
+        <div
+          className="dashboard__modal-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setIsUploadOpen(false)
+          }}
+        >
+          <section
+            aria-labelledby="dashboard-upload-title"
+            aria-modal="true"
+            className="dashboard__upload-modal"
+            role="dialog"
+          >
+            <div className="dashboard__upload-header">
+              <h2 className="dashboard__card-title" id="dashboard-upload-title">
+                Add a document
+              </h2>
+              <button
+                aria-label="Close upload dialog"
+                className="dashboard__modal-close"
+                onClick={() => setIsUploadOpen(false)}
+                type="button"
+              >
+                <X aria-hidden="true" size={18} />
+              </button>
+            </div>
+            <form className="dashboard__upload-form" onSubmit={handleUpload}>
+              <label className="dashboard__upload-field">
+                <span>File</span>
+                <input
+                  accept=".pdf,.docx,.txt"
+                  onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                  required
+                  type="file"
+                />
+              </label>
+              <label className="dashboard__upload-field">
+                <span>Filename</span>
+                <input
+                  onChange={(event) => setFileName(event.target.value)}
+                  placeholder="Enter a filename"
+                  required
+                  type="text"
+                  value={fileName}
+                />
+              </label>
+              <button
+                className="dashboard__add-button dashboard__submit-button"
+                disabled={isUploading}
+                type="submit"
+              >
+                {isUploading ? 'Uploading...' : 'Upload document'}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
 
       <div aria-label="Admin dashboard sections" className="dashboard__tabs" role="tablist">
         {tabs.map((tab, index) => (
@@ -86,7 +230,7 @@ function Dashboard() {
         tabIndex={0}
       >
         <div className="dashboard__stats">
-          {stats.map(({label, value, icon: Icon}) => (
+          {stats.map(({ label, value, icon: Icon }) => (
             <article className="dashboard__stat-card" key={label}>
               <span aria-hidden="true" className="dashboard__stat-icon">
                 <Icon size={18} />
@@ -129,18 +273,52 @@ function Dashboard() {
               <table className="dashboard__table">
                 <thead>
                   <tr>
+                    <th scope="col">ID</th>
                     <th scope="col">Name</th>
-                    <th scope="col">Type</th>
                     <th scope="col">Size</th>
-                    <th scope="col">Uploaded</th>
+                    <th scope="col">Upload Date</th>
+                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td className="dashboard__empty-row" colSpan="4">
-                      No documents uploaded yet.
-                    </td>
-                  </tr>
+                  {isDocumentsLoading ? (
+                    <tr>
+                      <td className="dashboard__empty-row" colSpan="5">Loading documents...</td>
+                    </tr>
+                  ) : documentsError ? (
+                    <tr>
+                      <td className="dashboard__empty-row" colSpan="5">{documentsError}</td>
+                    </tr>
+                  ) : documents.length === 0 ? (
+                    <tr>
+                      <td className="dashboard__empty-row" colSpan="5">
+                        No documents uploaded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    documents.map((document) => (
+                      <tr key={document.id}>
+                        <td>{document.id}</td>
+                        <td>{document.documentname}</td>
+                        <td>{document.documentsize} KB</td>
+                        <td>
+                          {document.uploaddate
+                            ? new Date(document.uploaddate).toLocaleDateString()
+                            : '—'}
+                        </td>
+                        <td>
+                          <button
+                            aria-label={`Delete ${document.documentname}`}
+                            className="dashboard__delete-button"
+                            type="button"
+                          >
+                            <Trash2 aria-hidden="true" size={16} />
+                            <span>Delete</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

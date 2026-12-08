@@ -14,7 +14,7 @@ import {
   type KeyboardEvent,
 } from 'react'
 
-import {sendQuery, type Citation} from '../services/sendQueryAndFile'
+import {sendQuery, type Citation} from '../services/sendQuery'
 import ReactMarkdown from 'react-markdown'
 
 const allowedFileExtensions = new Set(['pdf', 'docx', 'txt'])
@@ -88,21 +88,11 @@ function ChatArea({onCitationSelect}: ChatAreaProps) {
     ])
 
     try {
-      if (files.length === 0) {
-        const res = (await sendQuery(text || undefined, null)).response;
+        const res = (await sendQuery(text || undefined)).response;
         response = res.answer;
         citationIds = res.citationIds
         citations = res.citations
-      } else {
-        for (const [index, file] of files.entries()) {
-          const result = (await sendQuery(index === 0 ? text || undefined : undefined, file)).response
-          if (index === 0) {
-            response = result.answer
-            citationIds = result.citationIds
-            citations = result.citations
-          }
-        }
-      }
+      
     } catch (error) {
       setSentMessages((currentMessages) =>
         currentMessages.filter((sentMessage) => sentMessage.id !== sentMessageId),

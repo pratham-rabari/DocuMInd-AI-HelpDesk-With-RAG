@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api/add-file";
+const API_URL = "http://localhost:5000/api/send_query";
 
 export type Citation = {
   chunkId: string;
@@ -14,25 +14,16 @@ type SendQueryResponse = {
   };
 };
 
-export const sendQuery = async (query: string | undefined,file: File | null,): Promise<SendQueryResponse> => {
-  const formData = new FormData();
+export const sendQuery = async (query: string | undefined): Promise<SendQueryResponse> => {
   const normalizedQuery = query?.trim();
 
-  if (normalizedQuery) {
-    formData.append("query", normalizedQuery);
-  }
-
-  if (file) {
-    formData.append("file", file);
-  }
-
-  if (!normalizedQuery && !file) {
-    throw new Error("Enter a query or attach a file.");
-  }
 
   const response = await fetch(API_URL, {
     method: "POST",
-    body: formData,
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: normalizedQuery ? JSON.stringify({query: normalizedQuery}) : undefined,
   });
   const result = await response.json();
   console.log(result);
